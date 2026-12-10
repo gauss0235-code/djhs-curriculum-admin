@@ -880,6 +880,17 @@
     .ref-item a:hover { text-decoration: underline; }
     .ref-date { font-size: 12px; color: #6B7280; margin-left: auto; }
     .ref-desc { flex-basis: 100%; font-size: 12.5px; color: #6B7280; }
+    .ref-item a.ref-xlsx {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: white;
+      background: #1f7a4a;   /* 엑셀 느낌의 초록 */
+      padding: 5px 10px;
+      border-radius: 8px;
+      white-space: nowrap;
+      text-decoration: none;
+    }
+    .ref-item a.ref-xlsx:hover { background: #17633b; text-decoration: none; }
     .ref-hidden { margin-top: 12px; font-size: 13px; color: #6B7280; }
     .ref-hidden summary { cursor: pointer; font-weight: 600; }
     .ref-hidden .ref-list { margin: 8px 0 0; opacity: .8; }
@@ -1524,6 +1535,18 @@
       if (!match) return url;
       const sheetId = match[1];
       return `https://docs.google.com/spreadsheets/d/${sheetId}/preview`;
+    }
+
+    // 구글 시트를 엑셀 파일(.xlsx)로 내려받는 주소 (원본 시트는 그대로, 내 컴퓨터에 사본만 받음)
+    // 구글 시트(또는 .xlsx 주소)가 아니면 null → 버튼을 보이지 않음 (PDF 등)
+    function toXlsxUrl(url) {
+      const u = String(url || '').trim();
+      let m = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/e\/([\w-]+)/.exec(u);   // '웹에 게시'한 시트
+      if (m) return `https://docs.google.com/spreadsheets/d/e/${m[1]}/pub?output=xlsx`;
+      m = /^https:\/\/docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/([\w-]+)/.exec(u);
+      if (m) return `https://docs.google.com/spreadsheets/d/${m[1]}/export?format=xlsx`;
+      if (/^https:\/\/[^?#\s]+\.xlsx(?:[?#]|$)/i.test(u)) return u;
+      return null;
     }
 
     // 날짜·시각 (한국 시간 기준)
@@ -3720,13 +3743,17 @@
         const all = (d.curriculums || []).filter(c => c && c.sheet_type === 'final');
         const finals = all.filter(isReportFinal);
         const hidden = all.filter(c => !isReportFinal(c));
-        const refList = list => `<ul class="ref-list">${list.map(c => `
+        const refList = list => `<ul class="ref-list">${list.map(c => {
+          const xl = toXlsxUrl(c.spreadsheet_url);
+          return `
               <li class="ref-item">
                 <span class="type-tag type-${esc(c.sheet_type)}">${esc(TYPE_LABELS[c.sheet_type] || c.sheet_type || '')}</span>
                 <a href="${esc(safeUrl(toReadOnlyUrl(c.spreadsheet_url)))}" target="_blank" rel="noopener">${esc(c.title)} ↗</a>
                 <span class="ref-date">${esc(fmtDay(c.created_at))}</span>
+                ${xl ? `<a class="ref-xlsx" href="${esc(safeUrl(xl))}" target="_blank" rel="noopener" title="구글 시트를 엑셀 파일(.xlsx)로 내려받아요. 원본 시트는 바뀌지 않아요.">⬇ 엑셀로 받기</a>` : ''}
                 ${c.description ? `<span class="ref-desc">${esc(c.description)}</span>` : ''}
-              </li>`).join('')}</ul>`;
+              </li>`;
+        }).join('')}</ul>`;
         let h = `<div class="ref-sub-title">${esc(d.school.name)} ${REPORT_YEAR}학년도 입학생 교육과정 편성표 최종본 <span class="muted">(읽기 전용으로 열려요)</span></div>`;
         h += finals.length
           ? refList(finals)
