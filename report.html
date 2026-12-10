@@ -990,6 +990,34 @@
     .doc-table .dpill.fixed { background: #EEF2F6; color: #475569; }
     .doc-table .dpill.pick { background: var(--orange-soft); color: #C2410C; }
     .doc-table .dcr { display: block; font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
+    .doc-actions { display: flex; justify-content: flex-end; margin: -6px 0 16px; }
+    .doc-head-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    /* ===== PDF로 받기: 보이지 않는 곳에서 A4 가로 쪽마다 그린 뒤 그림으로 담음 ===== */
+    .pdf-root { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; z-index: -1; }
+    .pdf-page {
+      box-sizing: border-box;
+      background: white;
+      overflow: hidden;
+      margin-bottom: 20px;
+      color: var(--text);
+      font-family: 'Asta Sans', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+    }
+    .pdf-head { padding: 2px 2px 12px; border-bottom: 2px solid var(--primary-dark); margin-bottom: 14px; }
+    .pdf-head.small { padding-bottom: 8px; margin-bottom: 10px; }
+    .pdf-src { font-size: 14px; color: var(--text-muted); margin-bottom: 4px; }
+    .pdf-title { font-family: 'Paperlogy', 'Asta Sans', sans-serif; font-weight: 700; font-size: 26px; color: var(--primary-dark); }
+    .pdf-head.small .pdf-title { font-size: 18px; }
+    .pdf-title span { font-family: 'Asta Sans', sans-serif; font-size: 14px; font-weight: 600; color: var(--text-muted); }
+    .pdf-cap { font-weight: 700; font-size: 15px; text-align: center; margin: 0 0 8px; }
+    .pdf-block { margin-bottom: 10px; }
+    .pdf-page .doc-h { font-size: 20px; margin: 0 0 6px; }
+    .pdf-page .doc-note { margin: 4px 2px 6px; }
+    .pdf-page .doc-fig { margin: 0; }
+    .pdf-page .doc-scroll { max-height: none !important; overflow: visible !important; border-radius: 6px; }
+    .pdf-page .doc-table { min-width: 0 !important; font-size: 13px; }
+    .pdf-page .doc-table thead { position: static; }
+    .pdf-page .doc-table td.c0, .pdf-page .doc-table th.c0 { position: static; box-shadow: none; }
     .type-tag {
       display: inline-flex;
       align-items: center;
@@ -3449,6 +3477,169 @@
       sc.scrollTop += (r.top - sr.top) - topPad - 8;
       sc.scrollLeft += (r.left - sr.left) - leftPad - 8;
     }
+
+    // ====== 초안 미리보기를 PDF로 받기 (A4 가로, 표는 학교 묶음 단위로 나누고 쪽마다 머리글 다시) ======
+    // track-view.html 의 'PDF 저장'과 같은 도구(html2canvas + jsPDF)를 누를 때만 불러옴
+    const PDF_LIBS = {
+      html2canvas: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+      jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js'
+    };
+    let pdfBusy = false;
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = src;
+        s.onload = () => resolve();
+        s.onerror = () => { s.remove(); reject(new Error('PDF를 만드는 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.')); };
+        document.head.appendChild(s);
+      });
+    }
+    async function ensurePdfLibs() {
+      if (!window.html2canvas) await loadScript(PDF_LIBS.html2canvas);
+      if (!(window.jspdf && window.jspdf.jsPDF)) await loadScript(PDF_LIBS.jspdf);
+    }
+    // 표를 머리글 줄 + '나눠도 되는 묶음'(합친 칸이 걸치지 않는 줄 묶음 = 큰 표에서는 학교 하나)으로 나눔
+    function tableSegments(tb) {
+      const rows = Array.isArray(tb.rows) ? tb.rows : [];
+      const isHead = row => Array.isArray(row) && row.length > 0 && row.every(c => c && c.h);
+      let h = 0;
+      while (h < rows.length && isHead(rows[h])) h++;
+      const segs = [];
+      let cur = [], reach = -1;
+      for (let r = h; r < rows.length; r++) {
+        cur.push(rows[r] || []);
+        (rows[r] || []).forEach(c => { reach = Math.max(reach, r + Math.max(1, Number(c && c.rs) || 1) - 1); });
+        if (reach <= r) { segs.push(cur); cur = []; }
+      }
+      if (cur.length) segs.push(cur);
+      return { head: rows.slice(0, h), segs };
+    }
+    function pdfFileName(d) {
+      const base = String(d.title || (d.content && d.content.head) || '초안').replace(/\s*·\s*/g, '_').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim();
+      return `${base}_초안 미리보기.pdf`;
+    }
+    async function makeDocPdf(d) {
+      await ensurePdfLibs();
+      if (document.fonts && document.fonts.ready) await document.fonts.ready;
+      const c = d.content || {};
+      const W = 1250, H = Math.round(W * 190 / 277);   // A4 가로에서 여백 10mm 뺀 277×190mm 비율 (표 글자 ≈ 8pt)
+      const title = d.title || c.head || '';
+      const root = document.createElement('div');
+      root.className = 'pdf-root';
+      document.body.appendChild(root);
+      const pages = [];
+      let page = null, body = null;
+      const newPage = (first) => {
+        page = document.createElement('div');
+        page.className = 'pdf-page';
+        page.style.width = W + 'px';
+        page.style.height = H + 'px';
+        page.innerHTML = first
+          ? `<div class="pdf-head"><div class="pdf-src">${esc(c.src || '')}${c.part ? ` · ${esc(c.part)}` : ''} · 3. 과목별 편성 현황</div><div class="pdf-title">${esc(title)}</div></div><div class="pdf-body"></div>`
+          : `<div class="pdf-head small"><div class="pdf-title">${esc(title)} <span>(이어서)</span></div></div><div class="pdf-body"></div>`;
+        root.appendChild(page);
+        body = page.querySelector('.pdf-body');
+        pages.push(page);
+      };
+      const fits = () => page.scrollHeight <= H;
+      const addBlock = (html) => {
+        const wrap = document.createElement('div');
+        wrap.className = 'pdf-block';
+        wrap.innerHTML = html;
+        body.appendChild(wrap);
+        return wrap;
+      };
+      // 표의 from~to 묶음(머리글 줄 포함)을 그리는 HTML. cont=true 면 표 제목에 '(이어서)'
+      const chunkHtml = (tb, parts, from, to, cont) =>
+        (tb.cap ? `<div class="pdf-cap">${esc(tb.cap)}${cont ? ' (이어서)' : ''}</div>` : '') +
+        docTableHtml(Object.assign({}, tb, { cap: '', rows: parts.head.concat(...parts.segs.slice(from, to)) }));
+      try {
+        newPage(true);
+        const blocks = (c.blocks || []).filter(Boolean);
+        blocks.forEach((b, bi) => {
+          if (b.t !== 'table') {
+            const x = String(b.x || '');
+            const html = b.t === 'h' ? `<h4 class="doc-h">${esc(x)}</h4>`
+              : /^[*※]/.test(x) ? `<div class="doc-note">${esc(x)}</div>` : `<p class="doc-p">${esc(x)}</p>`;
+            const wrap = addBlock(html);
+            let move = !fits();
+            // 제목·'※ …' 안내가 쪽 맨 아래에 혼자 남지 않게: 뒤에 오는 표의 첫 묶음까지 같이 들어가는지 미리 재 봄
+            const next = blocks[bi + 1];
+            if (!move && (b.t === 'h' || /^※/.test(x)) && next && next.t === 'table') {
+              const probe = addBlock(chunkHtml(next, tableSegments(next), 0, 1, false));
+              move = !fits();
+              probe.remove();
+            }
+            if (move && body.children.length > 1) {   // 이 쪽에 다른 내용이 있을 때만 새 쪽으로
+              wrap.remove();
+              newPage(false);
+              addBlock(html);
+            }
+            return;
+          }
+          const parts = tableSegments(b);
+          const segs = parts.segs;
+          const build = (from, to, cont) => chunkHtml(b, parts, from, to, cont);
+          let i = 0, cont = false;
+          for (;;) {
+            const wrap = addBlock('');
+            let k = Math.min(segs.length, i + 1);
+            wrap.innerHTML = build(i, k, cont);
+            if (!fits() && body.children.length > 1) {   // 이 쪽에 이미 다른 내용이 있으면 새 쪽에서 다시
+              wrap.remove();
+              newPage(false);                            // 새 쪽에는 이 표뿐이라 다음 번엔 꼭 들어감(무한 반복 없음)
+              continue;
+            }
+            while (k < segs.length) {                    // 들어가는 만큼 묶음을 더 넣음
+              wrap.innerHTML = build(i, k + 1, cont);
+              if (!fits()) { wrap.innerHTML = build(i, k, cont); break; }
+              k++;
+            }
+            i = k;
+            cont = true;
+            if (i >= segs.length) break;
+            newPage(false);
+          }
+        });
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF('l', 'mm', 'a4');
+        for (let p = 0; p < pages.length; p++) {
+          const canvas = await window.html2canvas(pages[p], {
+            scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false,
+            width: W, height: H, windowWidth: 1600, scrollX: 0, scrollY: 0,
+            onclone: (doc) => { const r = doc.querySelector('.pdf-root'); if (r) r.style.opacity = '1'; }
+          });
+          if (p) pdf.addPage('a4', 'l');
+          pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 10, 10, 277, 190);
+          pdf.setFontSize(9);
+          pdf.setTextColor(140);
+          pdf.text(`${p + 1} / ${pages.length}`, 287, 205.5, { align: 'right' });
+        }
+        pdf.save(pdfFileName(d));
+        return pages.length;
+      } finally {
+        root.remove();
+      }
+    }
+    async function downloadDocPdf(id, btn) {
+      if (pdfBusy) return;
+      pdfBusy = true;
+      if (btn) btn.disabled = true;
+      showToast('PDF를 만드는 중이에요… 잠시만 기다려 주세요', 'success');
+      try {
+        const d = await getRefdoc(id);
+        if (!d || !d.content) { showToast('❌ 이 칸은 아직 초안 자료가 없어요', 'error'); return; }
+        const n = await makeDocPdf(d);
+        showToast(`✅ PDF를 저장했어요 (${n}쪽)`, 'success');
+      } catch (e) {
+        console.error(e);
+        if (isAuthLost(e)) { handleAuthLost(); return; }
+        showToast('❌ PDF 저장 실패: ' + errMessage(e), 'error');
+      } finally {
+        pdfBusy = false;
+        if (btn && btn.isConnected) btn.disabled = false;
+      }
+    }
     async function openDoc(id) {
       const v = $('#view');
       const back = `<button type="button" class="back-btn" data-act="close-doc" data-id="${esc(id)}">✕ 창 닫기</button>`;
@@ -3480,7 +3671,10 @@
                 <div class="sc-crumb">📄 ${esc(c.src || '')} · ${esc(c.part || (slot ? slot.part : ''))} · 3. 과목별 편성 현황</div>
                 <h3 class="slot-title">${esc(d.title || c.head || (slot ? slot.title : id))}</h3>
               </div>
-              ${back}
+              <div class="doc-head-btns">
+                <button type="button" class="btn-primary" data-act="doc-pdf" data-id="${esc(id)}">⬇ PDF로 받기</button>
+                ${back}
+              </div>
             </div>
             <div class="doc-tools">
               <input type="text" id="docFind" class="doc-find" placeholder="과목·학교 찾기 (예: 기하, 미적분Ⅱ, 경제 수학)" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" onpointerdown="this.removeAttribute('readonly')">
@@ -3548,7 +3742,8 @@
             <span class="ic">📄</span>
             <span class="tx"><b>${esc(r.doc.title || s.title)} 미리보기</b>${caps.map(c => `<span class="s">${esc(c)}</span>`).join('')}</span>
             <span class="go">새 창에서 보기 ↗</span>
-          </a>`;
+          </a>
+          <div class="doc-actions"><button type="button" class="small-btn primary" data-act="doc-pdf" data-id="${esc(s.id)}">⬇ PDF로 받기</button></div>`;
       } else {
         top = '<div class="muted" style="margin-bottom:14px;">올해 보고서 초안 자료는 아직 준비 중이에요.</div>';
       }
@@ -4053,6 +4248,7 @@
           if (ref) ref.scrollIntoView({ behavior: 'smooth', block: 'start' });
           break;
         }
+        case 'doc-pdf': downloadDocPdf(t.getAttribute('data-id') || '', t); break;
         case 'close-doc': {
           // 새 창으로 열었으면 창을 닫음(쓰던 창이 그대로 있음). 닫히지 않으면 이 창에서 그 칸으로 이동
           const id = t.getAttribute('data-id') || '';
