@@ -2826,7 +2826,7 @@
           <div class="slot-top">
             <div class="slot-top-row">
               <a class="back-btn" href="#${S.tab}">← 목록으로</a>
-              <button type="button" class="btn-secondary show-mobile" data-act="jump-ref">작년 예시·참고 자료 ↓</button>
+              <button type="button" class="btn-secondary show-mobile" data-act="jump-ref">참고 자료·작년 예시 ↓</button>
             </div>
             <div class="sc-crumb" style="margin-top:14px;">${esc(s.part)} · ${esc(s.section)}</div>
             <h3 class="slot-title">${esc(s.title)}</h3>
@@ -2835,13 +2835,13 @@
           <div id="edNotices"></div>
           <div class="slot-grid">
             <aside class="ref-col" id="refCol">
-              <div class="card" id="exCard">
-                <h4>작년 예시 <span class="ly-badge">${esc(ly)}</span></h4>
-                ${exampleHtml(s)}
-              </div>
               <div class="card${s.kind === 'track' ? ' hidden' : ''}" id="refCard">
                 <h4>참고 자료</h4>
                 <div id="refBody" class="muted">불러오는 중...</div>
+              </div>
+              <div class="card" id="exCard">
+                <h4>작년 예시 <span class="ly-badge">${esc(ly)}</span></h4>
+                ${exampleHtml(s)}
               </div>
               ${rulesHtml()}
             </aside>
