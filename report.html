@@ -884,6 +884,24 @@
     .ref-hidden summary { cursor: pointer; font-weight: 600; }
     .ref-hidden .ref-list { margin: 8px 0 0; opacity: .8; }
 
+    /* ===== 학교 칸: 학교 지정 이수 학점 100학점 초과 여부 (초안 '교과 영역별 이수 학점 편성 현황') ===== */
+    .credit-box { margin-top: 14px; padding: 12px 16px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--bg-sky); }
+    .credit-box.over { background: #FEF2F2; border-color: #FCA5A5; }
+    .credit-box.ok { background: #F0FDF4; border-color: #86EFAC; }
+    .cb-row { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+    .cb-label { font-size: 13.5px; font-weight: 700; color: var(--text); }
+    .cb-num { font-family: 'Paperlogy', 'Asta Sans', sans-serif; font-weight: 700; font-size: 20px; color: var(--text); }
+    .cb-flag { font-size: 12.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: white; white-space: nowrap; }
+    .cb-flag.over { background: var(--danger); }
+    .cb-flag.ok { background: #16A34A; }
+    .cb-sub { font-size: 12.5px; color: var(--text-muted); margin-top: 4px; }
+    .cb-more { margin-top: 6px; font-size: 13px; }
+    .cb-more summary { cursor: pointer; color: var(--primary-dark); font-weight: 600; }
+    .cb-areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px 10px; margin: 8px 0 6px; }
+    .cb-areas div { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: white; border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+    .cb-areas span { color: var(--text-muted); font-size: 12.5px; }
+    .cb-note { font-size: 12px; color: var(--text-muted); }
+
     /* ===== 올해 보고서 초안 미리보기 (교과 칸 참고 자료 → #doc/칸번호) ===== */
     .doc-link {
       display: flex;
@@ -2049,6 +2067,21 @@
         },
         async refdoc(id) {
           await wait();
+          // 학교 칸: 가짜 '교과 영역별 이수 학점' (가상고 102 초과 / 샘플여자고 99 / 연습고 100 / 예시고 64~66, 데모여자고는 자료 없음)
+          const sch = db.slots.find(x => x.id === id && x.kind === 'school');
+          if (sch) {
+            const des = { 'pub-sch-01': ['102', '72'], 'pub-sch-02': ['99', '75'], 'pub-sch-03': ['100', '74'], 'pri-sch-01': ['64~66', '108~110'] }[id];
+            if (!des) return null;
+            return {
+              slot_id: id, title: `${sch.part} · ${sch.school_name} 교과 영역별 이수 학점`, updated_at: new Date().toISOString(),
+              content: {
+                v: 1, type: 'credits', src: '(데모) 2027 고등학교 교육과정 분석보고서(초안 v0.7)', cap: '<표 데모> 교과 영역별 이수 학점 편성 현황(가짜 자료)',
+                name: sch.school_name, designated: des[0], elective: des[1], avg_designated: '92.8', avg_elective: '81.3',
+                areas: [['국어/수학/영어', '81(69)'], ['사회/과학', '69(51)'], ['체육/예술', '20'], ['기술･가정/정보/제2외국어/한문/교양', '22(16)'], ['합계', '174']],
+                note: '(   )는 해당 교과 영역 이론적 최소 이수 학점 수. (데모)'
+              }
+            };
+          }
           // 로컬 시험용(?demo&docsrc=http://127.0.0.1:포트/refdocs.json): 이 PC에서 따로 띄운 실제 초안 자료로 화면 확인
           // (자료는 저장소에 없음 — 비공개 폴더의 data/refdocs.json)
           const src = QS.get('docsrc');
@@ -2883,6 +2916,7 @@
             <div class="sc-crumb" style="margin-top:14px;">${esc(s.part)} · ${esc(s.section)}</div>
             <h3 class="slot-title">${esc(s.title)}</h3>
             <div class="sc-meta" id="edMeta"></div>
+            <div id="edCredit"></div>
           </div>
           <div id="edNotices"></div>
           <div class="slot-grid">
@@ -2922,7 +2956,34 @@
       setupFields();
       runLint();
       renderRefs();
+      renderCredit();
       renderRevisions();
+    }
+
+    // 학교 칸: 초안 '교과 영역별 이수 학점 편성 현황'의 이 학교 학교 지정 학점 → 100학점 초과 여부 표시
+    function renderCredit() {
+      const el = document.getElementById('edCredit');
+      if (!el || !ED) return;
+      const c = ED.credit && ED.credit.content;
+      if (!c || c.type !== 'credits') { el.innerHTML = ''; return; }
+      const nums = (String(c.designated || '').match(/\d+(?:\.\d+)?/g) || []).map(Number);
+      const n = nums.length ? Math.max.apply(null, nums) : NaN;   // '64~66' 처럼 폭이 있으면 큰 값으로 판단
+      const has = !isNaN(n);
+      const over = has && n > 100;
+      el.innerHTML = `
+        <div class="credit-box ${has ? (over ? 'over' : 'ok') : ''}">
+          <div class="cb-row">
+            <span class="cb-label">학교 지정 이수 학점</span>
+            <b class="cb-num">${esc(c.designated || '-')}학점</b>
+            ${has ? `<span class="cb-flag ${over ? 'over' : 'ok'}">${over ? '⚠ 100학점 초과' : '✓ 100학점 이하'}</span>` : ''}
+          </div>
+          <div class="cb-sub">학생 선택 ${esc(c.elective || '-')}학점 · ${esc(ED.slot.part)} 평균 학교 지정 ${esc(c.avg_designated || '-')}학점</div>
+          <details class="cb-more">
+            <summary>교과 영역별 이수 학점 보기</summary>
+            <div class="cb-areas">${(c.areas || []).map(a => `<div><span>${esc(a[0])}</span><b>${esc(a[1])}</b></div>`).join('')}</div>
+            <div class="cb-note">${c.note ? esc(c.note) + ' · ' : ''}출처: ${esc(c.src || '')} ${esc(c.cap || '')}</div>
+          </details>
+        </div>`;
     }
 
     function exampleHtml(s) {
@@ -3350,11 +3411,13 @@
     async function loadRefs(ed) {
       const s = ed.slot;
       if (s.kind === 'school' && s.school_name) {
-        try {
-          ed.refs = { type: 'school', data: await api.schoolRefs(s.school_name) };
-        } catch (e) {
-          ed.refs = { type: 'error', msg: errMessage(e) };
-        }
+        // 편성표 최종본 목록과, 초안의 이 학교 이수 학점(학교 지정 100학점 초과 여부)을 같이 불러옴
+        const [refs, credit] = await Promise.allSettled([api.schoolRefs(s.school_name), getRefdoc(s.id)]);
+        ed.refs = refs.status === 'fulfilled'
+          ? { type: 'school', data: refs.value }
+          : { type: 'error', msg: errMessage(refs.reason) };
+        ed.credit = credit.status === 'fulfilled' ? credit.value : null;   // 자료가 없거나 실패하면 그냥 안 보임
+        if (ED === ed) renderCredit();
       } else if (s.kind === 'school') {
         ed.refs = { type: 'error', msg: '이 칸에는 학교 이름(school_name)이 비어 있어요.' };
       } else if (s.kind === 'subject') {
