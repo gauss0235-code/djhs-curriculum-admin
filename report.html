@@ -3735,6 +3735,16 @@
         const all = (d.curriculums || []).filter(c => c && c.sheet_type === 'final');
         const finals = all.filter(isReportFinal);
         const hidden = all.filter(c => !isReportFinal(c));
+        // 카드 제목에서는 '최종본' 글자를 뺌 (최종본만 보여 주므로) — 예: '… 편성표 최종본' → '… 편성표'
+        // 대전외고처럼 한 학교에 2장이면 '(영어과)' 같은 나머지 글자는 그대로 남아 구분됨
+        const finalTitle = (t) => {
+          const s = String(t || '')
+            .replace(/[(\[]\s*최종본?\s*[)\]]/g, ' ')   // (최종본) (최종) [최종본]
+            .replace(/\s*[-–—·:]\s*최종본/g, ' ')        // ' - 최종본'
+            .replace(/최종본/g, ' ')
+            .replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim();
+          return s || `${REPORT_YEAR}학년도 입학생 교육과정 편성표`;
+        };
         // 교과 칸 참고 자료와 같은 카드: 왼쪽 제목, 오른쪽에 '새 창에서 보기'·'엑셀로 받기' 버튼 2개(위아래)
         const refList = list => list.map(c => {
           const view = safeUrl(toReadOnlyUrl(c.spreadsheet_url));
@@ -3743,8 +3753,8 @@
             <div class="doc-link">
               <span class="ic">${xl ? '📊' : '📄'}</span>
               <a class="tx" href="${esc(view)}" target="_blank" rel="noopener">
-                <b>${esc(c.title)}</b>
-                <span class="s">${esc(TYPE_LABELS[c.sheet_type] || c.sheet_type || '')} · 올린 날 ${esc(fmtDay(c.created_at))}</span>
+                <b>${esc(finalTitle(c.title))}</b>
+                <span class="s">올린 날 ${esc(fmtDay(c.created_at))}</span>
                 ${c.description ? `<span class="s">${esc(c.description)}</span>` : ''}
               </a>
               <div class="doc-btns">
