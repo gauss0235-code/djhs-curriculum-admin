@@ -898,7 +898,7 @@
       text-decoration: none;
       transition: all 0.15s ease;
     }
-    .doc-link:hover { border-color: var(--primary); box-shadow: var(--shadow-soft); transform: translateY(-1px); }
+    .doc-link:hover { border-color: var(--primary); box-shadow: var(--shadow-soft); }
     .doc-link .ic { font-size: 24px; flex-shrink: 0; }
     .doc-link .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
     .doc-link .tx b { font-family: 'Paperlogy', 'Asta Sans', sans-serif; font-weight: 700; font-size: 15px; color: var(--primary-dark); }
@@ -990,7 +990,16 @@
     .doc-table .dpill.fixed { background: #EEF2F6; color: #475569; }
     .doc-table .dpill.pick { background: var(--orange-soft); color: #C2410C; }
     .doc-table .dcr { display: block; font-size: 11.5px; color: var(--text-muted); white-space: nowrap; }
-    .doc-actions { display: flex; justify-content: flex-end; margin: -6px 0 16px; }
+    /* 참고 자료 카드 오른쪽: '새 창에서 보기' 바로 아래 'PDF로 받기' (두 버튼 같은 너비) */
+    .doc-btns { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+    .doc-link button.go { border: none; cursor: pointer; font-family: inherit; text-align: center; }
+    .doc-link .go { text-decoration: none; text-align: center; transition: background 0.15s ease; }
+    .doc-link a.go:hover { background: #22476d; }
+    .doc-link .go.pdf { background: var(--primary); }
+    .doc-link .go.pdf:hover { background: var(--primary-hover); }
+    .doc-link .go:disabled { opacity: 0.6; cursor: wait; }
+    .doc-link a.tx { color: inherit; text-decoration: none; }
+    .doc-link a.tx:hover b { text-decoration: underline; }
     .doc-head-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 
     /* ===== PDF로 받기: 보이지 않는 곳에서 A4 가로 쪽마다 그린 뒤 그림으로 담음 ===== */
@@ -3738,12 +3747,14 @@
       } else if (r.doc && r.doc.content) {
         const caps = (r.doc.content.blocks || []).filter(b => b.t === 'table').map(b => b.cap).filter(Boolean);
         top = `<div class="ref-sub-title">올해 보고서 초안 (${esc(r.doc.content.src || '초안')})</div>
-          <a class="doc-link" href="${esc(docHref(s.id))}" target="_blank" rel="noopener">
+          <div class="doc-link">
             <span class="ic">📄</span>
-            <span class="tx"><b>${esc(r.doc.title || s.title)} 미리보기</b>${caps.map(c => `<span class="s">${esc(c)}</span>`).join('')}</span>
-            <span class="go">새 창에서 보기 ↗</span>
-          </a>
-          <div class="doc-actions"><button type="button" class="small-btn primary" data-act="doc-pdf" data-id="${esc(s.id)}">⬇ PDF로 받기</button></div>`;
+            <a class="tx" href="${esc(docHref(s.id))}" target="_blank" rel="noopener"><b>${esc(r.doc.title || s.title)} 미리보기</b>${caps.map(c => `<span class="s">${esc(c)}</span>`).join('')}</a>
+            <div class="doc-btns">
+              <a class="go" href="${esc(docHref(s.id))}" target="_blank" rel="noopener">새 창에서 보기 ↗</a>
+              <button type="button" class="go pdf" data-act="doc-pdf" data-id="${esc(s.id)}">⬇ PDF로 받기</button>
+            </div>
+          </div>`;
       } else {
         top = '<div class="muted" style="margin-bottom:14px;">올해 보고서 초안 자료는 아직 준비 중이에요.</div>';
       }
