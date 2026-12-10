@@ -895,8 +895,6 @@
     .cb-flag.over { background: var(--danger); }
     .cb-flag.ok { background: #16A34A; }
     .cb-sub { font-size: 12.5px; color: var(--text-muted); margin-top: 4px; }
-    .cb-sub a { color: var(--primary-dark); font-weight: 700; text-decoration: none; margin-left: 4px; }
-    .cb-sub a:hover { text-decoration: underline; }
     .cb-which { display: block; font-size: 12.5px; font-weight: 700; color: var(--text-muted); margin-bottom: 4px; }
     .credit-box + .credit-box { margin-top: 8px; }
 
@@ -3054,7 +3052,7 @@
               <b class="cb-num">${esc(x.designated)}학점</b>
               <span class="cb-flag ${over ? 'over' : 'ok'}">${over ? '⚠ 100학점 초과' : '✓ 100학점 이하'}</span>
             </div>
-            <div class="cb-sub">학생 선택 ${esc(x.elective || '-')}학점 · 교과 이수 ${esc(x.total || '-')}학점 · 학교 편성표(구글 시트)에서 방금 계산 <a href="${esc(safeUrl(toReadOnlyUrl(x.url)))}" target="_blank" rel="noopener">시트 보기 ↗</a></div>
+            <div class="cb-sub">학생 선택 ${esc(x.elective || '-')}학점 · 교과 이수 ${esc(x.total || '-')}학점</div>
           </div>`;
       }).join('');
     }
